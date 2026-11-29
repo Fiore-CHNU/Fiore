@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+.git/
+.github/
+docs/
+tests/
+src/Fiore.AppHost/
+**/appsettings.Development.json

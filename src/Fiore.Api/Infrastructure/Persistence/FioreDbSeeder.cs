@@ -16,6 +16,15 @@ public static class FioreDbSeeder
         CancellationToken cancellationToken = default)
     {
         await SeedStaffUsersAsync(dbContext, passwordHasher, cancellationToken);
+        await SeedCatalogAsync(dbContext, cancellationToken);
+    }
+
+    /// <summary>
+    /// Seeds only the demo catalogue (facets, bouquets, inventory), without staff accounts.
+    /// Used on staging, where the administrator is created through the one-time bootstrap endpoint.
+    /// </summary>
+    public static async Task SeedCatalogAsync(FioreDbContext dbContext, CancellationToken cancellationToken = default)
+    {
         var facetsBySlug = await SeedFacetsAsync(dbContext, cancellationToken);
         await SeedProductsAsync(dbContext, facetsBySlug, cancellationToken);
     }
