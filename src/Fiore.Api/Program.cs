@@ -28,17 +28,16 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 
 var jwtSigningKey = builder.Configuration["Jwt:SigningKey"]
-    ?? (builder.Environment.IsProduction()
-        ? throw new InvalidOperationException("JWT signing key is required in production.")
-        : "local-development-signing-key-must-not-be-used-in-production-2026");
+    ?? (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")
+        ? "local-development-signing-key-must-not-be-used-in-production-2026"
+        : throw new InvalidOperationException("Jwt:SigningKey is required outside Development."));
 var jwtOptions = new JwtOptions(
     builder.Configuration["Jwt:Issuer"] ?? "Fiore.Api",
     builder.Configuration["Jwt:Audience"] ?? "Fiore.Client",
     jwtSigningKey,
     builder.Configuration.GetValue("Jwt:ExpiryMinutes", 120));
 
-var connectionString = builder.Configuration.GetConnectionString("Postgres")
-    ?? throw new InvalidOperationException("Connection string 'Postgres' is required.");
+var connectionString = PostgresConnectionString.Resolve(builder.Configuration);
 
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
 dataSourceBuilder.MapEnum<ProductStatus>("product_status");
@@ -110,17 +109,29 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+// Development migrates and seeds demo staff and catalogue. Staging (Database:MigrateOnStartup) migrates and
+// optionally seeds the catalogue only; its administrator is created through POST /api/v1/setup/administrator.
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<FioreDbContext>();
     if (dbContext.Database.IsRelational())
     {
         await dbContext.Database.MigrateAsync();
-        var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>();
-        await FioreDbSeeder.SeedAsync(dbContext, passwordHasher);
+        if (app.Environment.IsDevelopment())
+        {
+            var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>();
+            await FioreDbSeeder.SeedAsync(dbContext, passwordHasher);
+        }
+        else if (app.Configuration.GetValue<bool>("Database:SeedCatalog"))
+        {
+            await FioreDbSeeder.SeedCatalogAsync(dbContext);
+        }
     }
+}
 
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
+{
     app.UseSwagger();
     app.UseSwaggerUI();
 }

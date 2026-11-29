@@ -25,6 +25,25 @@ Products marked `hidden` or `discontinued` are excluded. An out-of-stock product
 
 The catalogue also accepts optional UI filters: `search` (name, SKU, or composition), `minPrice`, `maxPrice`, `inStockOnly`, `occasion`, `flowerType`, `color`, and `sort` (`newest`, `priceAscending`, or `priceDescending`). `GET /api/v1/catalog/facets` supplies filter values; managers can maintain them through the back-office API.
 
+## Staging deployment (Render)
+
+The API runs on [Render](https://render.com) from the `Dockerfile` and the `render.yaml` Blueprint (EAN-547). Render builds the image from `main` on every merge.
+
+First setup (once, by a team member with a Render account):
+
+1. Render dashboard → **New → Blueprint** → connect the `Fiore-CHNU/Fiore` repository → **Apply**. Render creates the `fiore-api-staging` web service and the `fiore-db-staging` PostgreSQL database.
+2. When the deploy is live, open `https://<service>.onrender.com/health` and `/swagger`.
+3. Create the staging administrator once: copy `Bootstrap__AdministratorToken` from the service's **Environment** tab and call `POST /api/v1/setup/administrator` with the header `X-Setup-Token` and a body with `email`, `password`, `firstName`, `lastName`, and `role: "administrator"`. Repeated calls return `409`.
+4. Put the API URL (`https://<service>.onrender.com/api/v1`) into the `VITE_API_BASE_URL` repository variable of `Fiore-CHNU/Fiore-App`, which deploys the frontend to GitHub Pages.
+
+Staging behaviour (`ASPNETCORE_ENVIRONMENT=Staging`):
+
+- `DATABASE_URL` (a `postgres://` URL from Render) takes precedence over `ConnectionStrings:Postgres`.
+- `Database:MigrateOnStartup` applies EF Core migrations at startup; `Database:SeedCatalog` adds the demo catalogue only. Demo staff accounts are created only in `Development`.
+- `Jwt:SigningKey` is required outside `Development` and `Testing`; Render generates it.
+- Without a Redis connection string the API uses in-memory output caching.
+- Render's free plan sleeps the service after inactivity (the first request takes up to a minute), and the free database expires after 30 days.
+
 ## Guest cart and checkout API
 
 The customer UI can use the following public flow:

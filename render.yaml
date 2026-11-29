@@ -1,0 +1,45 @@
+# Render Blueprint for the Fiore staging environment (EAN-547).
+# Render dashboard: New > Blueprint > select this repository. Render creates the API and the database.
+services:
+  - type: web
+    name: fiore-api-staging
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Staging
+      - key: PORT
+        value: "8080"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: fiore-db-staging
+          property: connectionString
+      # Empty Redis connection: the API falls back to in-memory output caching.
+      - key: ConnectionStrings__Redis
+        value: ""
+      - key: Database__MigrateOnStartup
+        value: "true"
+      - key: Database__SeedCatalog
+        value: "true"
+      - key: Swagger__Enabled
+        value: "true"
+      - key: Cors__AllowedOrigins__0
+        value: https://fiore-chnu.github.io
+      - key: Jwt__SigningKey
+        generateValue: true
+      # One-time token for POST /api/v1/setup/administrator (header X-Setup-Token).
+      - key: Bootstrap__AdministratorToken
+        generateValue: true
+
+databases:
+  - name: fiore-db-staging
+    plan: free
+    region: frankfurt
+    databaseName: fiore
+    user: fiore
+    postgresMajorVersion: "16"
