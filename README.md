@@ -34,6 +34,8 @@ First setup (once, by a team member with a Render account):
 1. Render dashboard → **New → Blueprint** → connect the `Fiore-CHNU/Fiore` repository → **Apply**. Render creates the `fiore-api-staging` web service and the `fiore-db-staging` PostgreSQL database.
 2. When the deploy is live, open `https://<service>.onrender.com/health` and `/swagger`.
 3. Create the staging administrator once: copy `Bootstrap__AdministratorToken` from the service's **Environment** tab and call `POST /api/v1/setup/administrator` with the header `X-Setup-Token` and a body with `email`, `password`, `firstName`, `lastName`, and `role: "administrator"`. Repeated calls return `409`.
+   - Add further staff (administrators or managers) as that administrator: sign in with `POST /api/v1/auth/login`, then call `POST /api/v1/admin/users` with `Authorization: Bearer <accessToken>` and the same body, using `role: "administrator"` or `"manager"`. The setup endpoint never creates a second administrator.
+   - Then delete `Bootstrap__AdministratorToken` in the service's **Environment** tab and save. Without the variable the setup endpoint returns `404`. The API has no password-change endpoint yet, so use a password that is unique to staging.
 4. Put the API URL (`https://<service>.onrender.com/api/v1`) into the `VITE_API_BASE_URL` repository variable of `Fiore-CHNU/Fiore-App`, which deploys the frontend to GitHub Pages.
 
 Staging behaviour (`ASPNETCORE_ENVIRONMENT=Staging`):
