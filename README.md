@@ -1,17 +1,49 @@
 # Fiore
 
-Fiore is a flower e-commerce platform. This repository contains the product implementation.
+Fiore is a flower e-commerce platform: customers browse a bouquet catalogue, check out as guests with a delivery slot and greeting card, pay, and follow their order through a public tracking link; florists, managers, and couriers process orders in the back office. This repository contains the back-end REST API; the web client lives in [Fiore-CHNU/Fiore-App](https://github.com/Fiore-CHNU/Fiore-App).
+
+**Live demo (staging):**
+
+- Web app: https://fiore-chnu.github.io/Fiore-App/
+- API health: https://fiore-api-staging.onrender.com/health
+- Swagger UI: https://fiore-api-staging.onrender.com/swagger
+
+The free Render instance sleeps after inactivity; the first request may take up to a minute.
+
+## MVP scope
+
+- Catalogue with search, filters, sorting, product details, and similar-bouquet suggestions.
+- Guest cart with stock checks and price/stock conflict detection before checkout.
+- Checkout with Ukrainian phone validation, greeting-card text, and capacity-limited two-hour delivery slots (Kyiv time).
+- Payment through a test gateway; unpaid orders expire and return their stock automatically.
+- Public order tracking by an unguessable code.
+- Back office with JWT roles: order queue, order status workflow, courier assignment, catalogue and staff management.
 
 ## Technology stack
 
-- Client: React, TypeScript, Vite, Tailwind CSS, shadcn/ui or MUI, Zustand or Redux Toolkit, TanStack Query, Axios, and React Router v6.
-- API: ASP.NET Core Minimal API with Vertical Slice Architecture, MediatR, and FluentValidation.
-- Data: PostgreSQL with EF Core and Npgsql.
-- Authentication: JWT for customers and back-office staff.
+- API: ASP.NET Core 8 Minimal API with Vertical Slice Architecture, MediatR, and FluentValidation.
+- Data: PostgreSQL 16 with EF Core and Npgsql; Redis output caching in local development.
+- Authentication: JWT bearer tokens for back-office staff, ASP.NET Core Identity password hashing, and login lockout.
+- Local orchestration and observability: .NET Aspire and OpenTelemetry.
+- Tests: xUnit unit and integration tests.
+- DevOps: GitHub Actions CI (build, tests, Docker image), Dependabot, Docker, and Render.
+- Client (separate repository): React 19, TypeScript, Vite, Tailwind CSS, and React Router.
 
-## Current implementation
+## Team
 
-Sprint I starts with `EAN-152`, the paginated public catalogue API.
+Team 3 "Everything at Once":
+
+| Member | Role |
+| --- | --- |
+| Anna Morozova | Project Manager |
+| Maryna Steniuk | Business Analyst |
+| Anastasiia Melnyk | UI/UX Designer |
+| Kateryna Servetnyk | QA Engineer |
+| Stanislav Tataren | Back-end Developer |
+| Bohdan Rybonka | Back-end Developer |
+| Alin-Adinel Rusnak | Full-stack Developer |
+
+## Catalogue API
 
 `GET /api/v1/catalog/products?page=1&pageSize=12` returns publicly visible products in newest-first order with:
 
