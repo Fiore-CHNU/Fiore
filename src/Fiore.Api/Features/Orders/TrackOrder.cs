@@ -1,6 +1,7 @@
 using Fiore.Api.Domain.Commerce;
 using Fiore.Api.Features.Common;
 using Fiore.Api.Infrastructure.Persistence;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fiore.Api.Features.Orders;
@@ -22,6 +23,8 @@ public sealed record TrackedOrderResponse(
 
 public sealed record TrackedOrderItemResponse(string Name, int Quantity);
 public sealed record TrackedOrderStatusResponse(OrderStatus Status, DateTimeOffset ChangedAt);
+public sealed record CancelTrackedOrderRequest(string? Reason);
+public sealed record CancelTrackedOrderResponse(OrderStatus Status);
 
 public static class TrackOrderEndpoints
 {
@@ -50,6 +53,35 @@ public static class TrackOrderEndpoints
                 order.Items.Select(item => new TrackedOrderItemResponse(item.ProductName, item.Quantity)).ToList(),
                 order.StatusHistory.OrderBy(history => history.ChangedAt).Select(history => new TrackedOrderStatusResponse(history.Status, history.ChangedAt)).ToList()));
         }).WithName("TrackOrder").WithOpenApi();
+
+        // EAN-525: the customer cancels from the tracking page while assembly has not started.
+        endpoints.MapPost("/api/v1/orders/track/{trackingCode}/cancel", async (
+            string trackingCode,
+            CancelTrackedOrderRequest? request,
+            OrderLifecycleService lifecycle,
+            IOutputCacheStore outputCacheStore,
+            CancellationToken cancellationToken) =>
+        {
+            if (string.IsNullOrWhiteSpace(trackingCode) || trackingCode.Length > 64) return Results.NotFound();
+            if (request?.Reason is { Length: > OrderLifecycleService.CustomerCancelReasonMaxLength })
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["reason"] = [$"Reason must be at most {OrderLifecycleService.CustomerCancelReasonMaxLength} characters."]
+                });
+            }
+
+            var result = await lifecycle.CancelByCustomer(trackingCode, request?.Reason, cancellationToken);
+            if (result.Error == OrderTransitionError.NotFound) return Results.NotFound();
+            if (result.Error is not null)
+            {
+                return Results.Conflict(new { error = "OrderNotCancellable", message = "Замовлення вже передано у складання або доставку." });
+            }
+
+            // Returned stock must be visible in the cached catalogue immediately.
+            await outputCacheStore.EvictByTagAsync("catalog", cancellationToken);
+            return Results.Ok(new CancelTrackedOrderResponse(result.Order!.Status));
+        }).WithName("CancelTrackedOrder").WithOpenApi();
 
         return endpoints;
     }

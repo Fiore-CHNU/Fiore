@@ -144,6 +144,44 @@ public sealed class OrderLifecycleService(
         return OrderTransitionResult.Success(order);
     }
 
+    /// <summary>Statuses in which the customer may still cancel from the tracking link: assembly has not started (EAN-525).</summary>
+    public static bool IsCancellableByCustomer(OrderStatus status) =>
+        status is OrderStatus.PendingPayment or OrderStatus.Paid or OrderStatus.Accepted;
+
+    public const int CustomerCancelReasonMaxLength = 200;
+
+    /// <summary>
+    /// Customer cancellation through the public tracking code (EAN-525). Reserved stock returns to the catalogue.
+    /// A captured payment stays <see cref="PaymentStatus.Succeeded"/>: the refund is handled by staff, who see the note in the order history.
+    /// </summary>
+    public async Task<OrderTransitionResult> CancelByCustomer(string trackingCode, string? reason, CancellationToken cancellationToken)
+    {
+        var order = await dbContext.Orders
+            .Include(candidate => candidate.Payment)
+            .Include(candidate => candidate.Items).ThenInclude(item => item.Product).ThenInclude(product => product.Inventory)
+            .SingleOrDefaultAsync(candidate => candidate.TrackingCode == trackingCode, cancellationToken);
+        if (order is null) return OrderTransitionResult.Failure(OrderTransitionError.NotFound);
+        if (!IsCancellableByCustomer(order.Status)) return OrderTransitionResult.Failure(OrderTransitionError.InvalidTransition);
+
+        var now = timeProvider.GetUtcNow();
+        var wasPaid = order.Payment?.Status == PaymentStatus.Succeeded;
+        ReleaseReservedInventory(order, now);
+        if (order.Payment is { Status: PaymentStatus.Initiated } payment)
+        {
+            payment.Status = PaymentStatus.Failed;
+            payment.UpdatedAt = now;
+        }
+
+        order.Status = OrderStatus.Cancelled;
+        order.UpdatedAt = now;
+        var note = "Скасовано клієнтом.";
+        if (!string.IsNullOrWhiteSpace(reason)) note += $" Причина: {reason.Trim()}.";
+        if (wasPaid) note += " Оплату потрібно повернути.";
+        AddHistory(order, OrderStatus.Cancelled, note, now, "customer");
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return OrderTransitionResult.Success(order);
+    }
+
     public async Task<OrderTransitionResult> AssignCourier(
         Guid orderId,
         Guid? courierId,
